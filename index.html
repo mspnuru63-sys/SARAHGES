@@ -892,6 +892,7 @@ img,svg,canvas,video{max-width:100%}
 .header{background:#fff;color:#101828;border-bottom:1px solid #E4E7EC;box-shadow:none}
 .header .brand small{color:#5B6474}.header .icon-btn{color:#101828;background:#F1F3F6}.header .logo{background:#fff;box-shadow:none}
 .btn.gold{background:#1F5BD8;color:#fff}
+@media (max-width:899px){.app{position:fixed;inset:0;height:auto}}
 </style>
 </head>
 <body>
@@ -1161,6 +1162,14 @@ function renderDash(){
   const top=Object.values(map).sort((a,b)=>b.qty-a.qty).slice(0,5);
 
   el.innerHTML=`
+    <div class="section-title">Actions rapides</div>
+    <div class="btn-row">
+      <button class="btn gold" onclick="openDishModal()">${ic('plus',16)}Nouveau plat</button>
+      <button class="btn navy" onclick="openQuickSellModal()">${ic('cart',16)}Vendre</button>
+    </div>
+    <div class="btn-row" style="margin:8px 0 14px">
+      <button class="btn ghost" onclick="openBatchModal()">${ic('box',16)}Nouveau lot de stock</button>
+    </div>
     <div id="installBanner" class="install-banner hidden">
       ${ic('install',24)}
       <div class="ib-txt"><b>Installer l'application</b>Ajoutez restodiaf à votre écran d'accueil.</div>
@@ -1223,14 +1232,7 @@ function renderDash(){
       `).join(''):`<div class="empty" style="padding:28px 12px">${ic('chart',40)}<b>Aucune vente</b><small>Commencez par vendre un plat.</small></div>`}
     </div>
 
-    <div class="section-title">Actions rapides</div>
-    <div class="btn-row">
-      <button class="btn gold" onclick="openDishModal()">${ic('plus',16)}Nouveau plat</button>
-      <button class="btn navy" onclick="openQuickSellModal()">${ic('cart',16)}Vendre</button>
-    </div>
-    <div class="btn-row" style="margin-top:8px">
-      <button class="btn ghost" onclick="openBatchModal()">${ic('box',16)}Nouveau lot de stock</button>
-    </div>
+    
   `;
 
   if(deferredPrompt && !localStorage.getItem('installDismissed')){
@@ -2320,7 +2322,7 @@ window.setStatsPeriod=function(p){STATE.statsPeriod=p;renderStats();};
    ============================================================ */
 function renderSettings(){
   const el=$('#view-settings');
-  const name=STATE.settings.shopName||'restodiaf';
+  const name=STATE.settings.shopName||'Grillade Shop';
   el.innerHTML=`
     <div class="card">
       <div class="section-title" style="margin:0 0 12px">Identité de l'établissement</div>
@@ -2364,7 +2366,7 @@ function renderSettings(){
   `;
 }
 window.saveShopName=async function(){
-  const v=$('#shopName').value.trim()||'restodiaf';
+  const v=$('#shopName').value.trim()||'Grillade Shop';
   await idbPut('settings',{key:'shopName',value:v});
   STATE.settings.shopName=v;
   $('#headerTitle').textContent=v;
@@ -2436,7 +2438,7 @@ async function init(){
   try{
     await openDB();
     await loadAll();
-    let name=STATE.settings.shopName||'restodiaf';
+    let name=STATE.settings.shopName||'Grillade Shop';
     $('#headerTitle').textContent=name;
     
     
