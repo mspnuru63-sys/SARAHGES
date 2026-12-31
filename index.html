@@ -1810,6 +1810,8 @@ function refreshBatchDetail(id){
       <div class="stat-mini"><b>${t.unsold}</b><small>Restants</small></div>
     </div>
 
+    <button type="button" class="btn navy full" style="margin-top:14px" onclick="openPieceSale('${id}')">${ic('cart',16)}Vendre</button>
+
     <div class="section-title" style="margin:22px 0 10px">Morceaux <small id="piecesCaption">${piecesCaption(t)}</small></div>
 
     <div class="bulk-box">
@@ -1856,6 +1858,97 @@ function refreshBatchDetail(id){
   `;
   syncSelUI(id);
 }
+
+/* ---------- Vente de morceaux par prix ---------- */
+function sellableByPrice(b){
+  const map=new Map();
+  (b.pieces||[]).forEach(p=>{
+    const price=Number(p.price)||0;
+    if(p.sold||p.unsold||price<=0)return;
+    if(!map.has(price))map.set(price,[]);
+    map.get(price).push(p);
+  });
+  return [...map.entries()].sort((a,c)=>a[0]-c[0]);
+}
+
+window.openPieceSale=function(batchId){
+  const b=STATE.batches.find(x=>x.id===batchId);if(!b)return;
+  const groups=sellableByPrice(b);
+  if(!groups.length){toast('Aucun morceau à vendre avec un prix. Définissez d\'abord les prix.','err');return;}
+  const m=document.createElement('div');
+  m.className='modal-bg on';m.id='pieceSaleModal';
+  m.onclick=e=>{if(e.target===m)m.remove();};
+  m.innerHTML=`<div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-head">
+      <div><h3>Vendre — ${esc(b.name)}</h3><p>Indiquez le nombre de morceaux pour chaque prix.</p></div>
+      <button type="button" class="close" onclick="this.closest('.modal-bg').remove()">${ic('x',16)}</button>
+    </div>
+    <div class="modal-body">
+      ${groups.map(([price,list])=>`
+        <div class="ps-row" data-price="${price}" data-max="${list.length}" style="display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)">
+          <div style="flex:1;min-width:0"><b>${money(price)}</b><br><small>${list.length} disponible${list.length>1?'s':''}</small></div>
+          <button type="button" class="btn ghost" style="flex:0 0 42px;padding:9px 0" aria-label="Retirer un morceau" onclick="stepPieceSale(this,-1)">−</button>
+          <input type="number" class="ps-qty" min="0" max="${list.length}" step="1" inputmode="numeric" value="${groups.length===1?1:0}" oninput="syncPieceSale()" style="width:64px;padding:9px 6px;text-align:center;font-weight:700;border:1.5px solid var(--line);border-radius:9px;background:var(--bg);color:var(--text)">
+          <button type="button" class="btn ghost" style="flex:0 0 42px;padding:9px 0" aria-label="Ajouter un morceau" onclick="stepPieceSale(this,1)">+</button>
+        </div>`).join('')}
+      <div style="display:flex;justify-content:space-between;margin:14px 0">
+        <span id="psCount"></span><b id="psTotal" style="font-size:1.15rem"></b>
+      </div>
+      <button type="button" class="btn gold full" id="psValidate" onclick="validatePieceSale('${batchId}')">${ic('check',16)}Valider la vente</button>
+    </div>
+  </div>`;
+  document.body.appendChild(m);
+  syncPieceSale();
+};
+
+/* Lit les quantités, limitées au stock disponible */
+function readPieceSale(){
+  return [...document.querySelectorAll('#pieceSaleModal .ps-row')].map(row=>{
+    const max=Number(row.dataset.max);
+    const qty=Math.min(max,Math.max(0,Math.floor(Number(row.querySelector('.ps-qty').value)||0)));
+    return {price:Number(row.dataset.price),qty,max,input:row.querySelector('.ps-qty')};
+  });
+}
+
+window.syncPieceSale=function(){
+  let n=0,total=0;
+  readPieceSale().forEach(l=>{
+    if(l.input.value!==''&&Number(l.input.value)!==l.qty)l.input.value=l.qty;
+    n+=l.qty;total+=l.qty*l.price;
+  });
+  $('#psCount').textContent=n+' morceau'+(n>1?'x':'');
+  $('#psTotal').textContent=money(total);
+  $('#psValidate').disabled=!n;
+};
+
+window.stepPieceSale=function(btn,d){
+  const input=btn.parentElement.querySelector('.ps-qty');
+  input.value=Math.max(0,(Number(input.value)||0)+d);
+  syncPieceSale();
+};
+
+window.validatePieceSale=async function(batchId){
+  const b=STATE.batches.find(x=>x.id===batchId);if(!b)return;
+  const lines=readPieceSale().filter(l=>l.qty>0);
+  if(!lines.length)return;
+  $('#psValidate').disabled=true; /* évite une double vente */
+  const groups=new Map(sellableByPrice(b));
+  const chosen=lines.flatMap(l=>(groups.get(l.price)||[]).slice(0,l.qty));
+  const now=new Date().toISOString();
+  try{
+    chosen.forEach(p=>{p.sold=true;p.soldAt=now;});
+    b.updatedAt=now;
+    await idbPut('batches',b);
+    for(const p of chosen){
+      await idbPut('sales',{id:uid(),dishId:null,name:`${b.name} — ${p.label||'Morceau'}`,qty:1,unitPrice:p.price,total:p.price,date:todayStr(),source:'stock',batchId,pieceId:p.id,createdAt:now});
+    }
+    await reloadBat();await reloadSal();
+    $('#pieceSaleModal')?.remove();
+    afterPieceChange(batchId);
+    toast(`Vente validée : ${chosen.length} morceau${chosen.length>1?'x':''} — ${money(chosen.reduce((a,p)=>a+Number(p.price),0))}`,'success');
+  }catch(err){toast('Erreur : '+err.message,'err');syncPieceSale();}
+};
 
 /* ---------- Sélection de morceaux + prix global ---------- */
 window._sel={bid:'',ids:new Set()};
